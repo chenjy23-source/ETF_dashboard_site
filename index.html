@@ -1,0 +1,1148 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>国家队ETF资金监控看板</title>
+<script src="lib/echarts.min.js" onerror="var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js';document.head.appendChild(s)"></script>
+<style>
+:root{
+  color-scheme:light;
+  --page:#f9f9f7; --surface-1:#fcfcfb;
+  --text-1:#0b0b0b; --text-2:#52514e; --muted:#898781;
+  --grid:#e1e0d9; --baseline:#c3c2b7; --border:rgba(11,11,11,.10);
+  --s1:#2a78d6; --s2:#eb6834; --s3:#1baf7a; --s4:#eda100; --s5:#e87ba4;
+  --s6:#008300; --s7:#6250d6; --s8:#e34948;
+  --crit:#d03b3b; --warn:#fab219;
+  --up:#d03b3b; --down:#008300;          /* A股口径: 红涨绿跌 */
+  --mid-neutral:#f0efec;                  /* diverging 中点 */
+  --shadow:0 1px 2px rgba(11,11,11,.04);
+}
+@media (prefers-color-scheme: dark){
+  :root:where(:not([data-theme="light"])){
+    color-scheme:dark;
+    --page:#0d0d0d; --surface-1:#1a1a19;
+    --text-1:#f0efec; --text-2:#c3c2b7; --muted:#898781;
+    --grid:#2c2c2a; --baseline:#383835; --border:rgba(255,255,255,.10);
+    --s1:#3987e5; --s2:#d95926; --s3:#199e70; --s4:#c98500; --s5:#d55181;
+    --s6:#008300; --s7:#9085e9; --s8:#e66767;
+    --crit:#d03b3b; --warn:#fab219;
+    --mid-neutral:#383835;
+    --shadow:none;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --page:#0d0d0d; --surface-1:#1a1a19;
+  --text-1:#f0efec; --text-2:#c3c2b7; --muted:#898781;
+  --grid:#2c2c2a; --baseline:#383835; --border:rgba(255,255,255,.10);
+  --s1:#3987e5; --s2:#d95926; --s3:#199e70; --s4:#c98500; --s5:#d55181;
+  --s6:#008300; --s7:#9085e9; --s8:#e66767;
+  --crit:#d03b3b; --warn:#fab219;
+  --mid-neutral:#383835;
+  --shadow:none;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--page); color:var(--text-1);
+  font:14px/1.55 system-ui,-apple-system,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:1280px;margin:0 auto;padding:20px 16px 60px}
+header.top{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px 16px;margin-bottom:6px}
+header.top h1{font-size:22px;font-weight:700;margin:0;letter-spacing:.2px}
+header.top .sub{color:var(--text-2);font-size:12.5px}
+header.top .spacer{flex:1}
+.btn{
+  border:1px solid var(--border);background:var(--surface-1);color:var(--text-2);
+  border-radius:8px;padding:5px 12px;font-size:12.5px;cursor:pointer;box-shadow:var(--shadow)
+}
+.btn:hover{color:var(--text-1)}
+.btn.on{color:var(--text-1);font-weight:600;border-color:var(--baseline)}
+.meta-line{color:var(--muted);font-size:12px;margin:2px 0 18px}
+.meta-line b{color:var(--text-2);font-weight:600}
+section.card{
+  background:var(--surface-1);border:1px solid var(--border);border-radius:14px;
+  padding:18px 18px 14px;margin-bottom:18px;box-shadow:var(--shadow)
+}
+section.card>h2{font-size:16px;font-weight:700;margin:0 0 4px}
+section.card>.hint{color:var(--muted);font-size:12px;margin:0 0 12px}
+.chip{display:inline-block;vertical-align:1px;width:10px;height:10px;border-radius:3px;margin-right:5px}
+.legend-row{display:flex;flex-wrap:wrap;gap:6px 18px;color:var(--text-2);font-size:12px;margin:6px 0 10px}
+.controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-bottom:10px}
+.controls label{color:var(--text-2);font-size:12.5px;display:flex;align-items:center;gap:5px}
+select,input[type=date]{
+  border:1px solid var(--border);background:var(--surface-1);color:var(--text-1);
+  border-radius:8px;padding:5px 8px;font-size:12.5px
+}
+.chart{width:100%}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:4px}
+.tile{
+  border:1px solid var(--border);border-radius:12px;padding:12px 14px;background:var(--page)
+}
+.tile .lb{color:var(--text-2);font-size:12px;margin-bottom:4px}
+.tile .v{font-size:26px;font-weight:650;line-height:1.15}
+.tile .v small{font-size:13px;font-weight:500;color:var(--text-2);margin-left:2px}
+.tile .d{font-size:12px;color:var(--muted);margin-top:3px}
+.badge{display:inline-block;border-radius:6px;padding:1px 8px;font-size:11.5px;font-weight:600;vertical-align:2px}
+.badge.red{background:rgba(208,59,59,.12);color:var(--crit)}
+.badge.gray{background:rgba(137,135,129,.15);color:var(--text-2)}
+.badge.yellow{background:rgba(250,178,25,.15);color:#a06b00}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th,td{padding:6px 8px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+th{color:var(--text-2);font-weight:600;border-bottom:1px solid var(--baseline);position:sticky;top:0;background:var(--surface-1);z-index:1}
+td:first-child,th:first-child{text-align:left}
+tbody tr:hover td{background:rgba(137,135,129,.07)}
+.tbl-scroll{max-height:420px;overflow:auto;border:1px solid var(--grid);border-radius:10px}
+.num-up{color:var(--up)} .num-down{color:var(--down)}
+.bar-bg{position:relative}
+.bar-bg>i{position:absolute;top:20%;bottom:20%;left:0;border-radius:3px;background:rgba(42,120,214,.14);pointer-events:none}
+.matrix td,.matrix th{text-align:center}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:900px){.grid2{grid-template-columns:1fr}}
+footer{color:var(--muted);font-size:12px;line-height:1.8;margin-top:8px}
+footer code{background:var(--page);border:1px solid var(--grid);border-radius:5px;padding:1px 6px;font-size:11.5px}
+.loading-note{color:var(--muted);font-size:12.5px;padding:20px 0;text-align:center}
+a{color:var(--s1)}
+.tbl-caption{display:flex;align-items:center;gap:10px;margin:14px 0 8px;font-weight:650;font-size:13.5px}
+.tbl-caption .btn{font-size:11.5px;padding:2px 9px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <h1>国家队 ETF 资金监控看板</h1>
+  <span class="sub">20只重点宽基ETF · 申赎口径净流入 · 托底信号引擎</span>
+  <span class="spacer"></span>
+  <button class="btn" id="btnSync">🔄 同步数据</button>
+  <button class="btn" id="btnSnap" title="导出浏览器累积的份额快照(JSON)，可交给 importsnap 回补官方数据">⬇ 快照</button>
+  <button class="btn" id="btnTheme">🌗 主题</button>
+  <button class="btn" id="btnCsv">⬇ 导出CSV</button>
+</header>
+<div class="meta-line" id="metaLine">加载中…</div>
+<div id="syncBanner"></div>
+
+<!-- ═══════════ 板块0 · 信号总览 ═══════════ -->
+<section class="card">
+  <h2>① 信号总览</h2>
+  <p class="hint">净流入 = 当日份额变动 × 单位净值（申赎口径，T+1 早8:35后可取）。托底日 = 篮子单日净流入 &gt; 阈值且不在扰动窗口内。</p>
+  <div class="tiles" id="tiles"></div>
+</section>
+
+<!-- ═══════════ 板块1 · 盘中分钟观测 ═══════════ -->
+<section class="card">
+  <h2>② 盘中分钟观测</h2>
+  <p class="hint">20只ETF分钟成交额加总（浏览器直连东方财富行情，盘中约30秒自动刷新）；右图上证指数分时，虚线为昨收。最近5个交易日可回放分时，更早日期仅提供当日表格。</p>
+  <div class="controls">
+    <label>分时日期 <select id="selDay"></select></label>
+    <label><input type="checkbox" id="chkAuto" checked> 自动刷新(30s)</label>
+    <span class="badge gray" id="surgeBadge">放量 —</span>
+    <span style="flex:1"></span>
+    <span class="meta-line" id="intradayStat" style="margin:0"></span>
+  </div>
+  <div class="grid2">
+    <div id="chEtf" class="chart" style="height:430px"></div>
+    <div id="chIdx" class="chart" style="height:430px"></div>
+  </div>
+  <div class="tbl-caption">当日单ETF表现
+    <button class="btn" id="btnTblDay">数据表</button></div>
+  <div id="dayTableWrap"><div class="tbl-scroll"><table id="tblDay"></table></div></div>
+</section>
+
+<!-- ═══════════ 板块2 · 托底信号 ═══════════ -->
+<section class="card">
+  <h2>③ 托底信号</h2>
+  <p class="hint" id="supportHint"></p>
+  <div class="controls">
+    <label>区间
+      <select id="selRange">
+        <option value="90">近3个月</option>
+        <option value="250">近1年</option>
+        <option value="500">近2年</option>
+        <option value="99999" selected>全部(2023-10起)</option>
+      </select>
+    </label>
+    <span class="legend-row" style="margin:0">
+      <span><span class="chip" style="background:var(--s1)"></span>普通交易日</span>
+      <span><span class="chip" style="background:var(--crit)"></span>托底日(净流入&gt;阈值)</span>
+      <span><span class="chip" style="background:var(--s4)"></span>最近5个交易日</span>
+    </span>
+  </div>
+  <div id="chFlow" class="chart" style="height:460px"></div>
+  <div id="chTurn" class="chart" style="height:300px;margin-top:6px"></div>
+  <div class="tbl-caption">日历热力图 · 篮子日净流入(亿元)　点击日期可下钻当日详情
+    <select id="selCal">
+      <option value="6">近6个月</option>
+      <option value="12" selected>近1年</option>
+      <option value="24">近2年</option>
+      <option value="0">全部(2023-09起)</option>
+    </select>
+    <button class="btn" id="btnCalTbl">数据表</button></div>
+  <div id="chCal" class="chart" style="height:560px"></div>
+  <div class="tbl-caption">托底日明细（点击行可在板块②回放当日分时）
+    <button class="btn" id="btnSupTbl">收起</button></div>
+  <div id="supWrap"><div class="tbl-scroll" style="max-height:360px"><table id="tblSup"></table></div>
+  <div class="tbl-caption" style="margin-top:14px">托底有效性 · 托底日后上证表现</div>
+  <div class="tbl-scroll" style="max-height:200px"><table id="tblEff"></table></div></div>
+</section>
+
+<!-- ═══════════ 板块3 · 日度资金全景 ═══════════ -->
+<section class="card">
+  <h2>④ 日度资金全景</h2>
+  <p class="hint">全市场宽基ETF按跟踪指数分类的日净流入（亿元）。矩阵为近20个交易日；堆叠图与上方区间联动。</p>
+  <div class="tbl-caption">宽基类别 × 日净流入矩阵（近20个交易日，亿元）
+    <button class="btn" id="btnMatrixTbl">数据表</button></div>
+  <div class="tbl-scroll" style="max-height:460px"><table id="tblMatrix" class="matrix"></table></div>
+  <div id="chMarket" class="chart" style="height:480px;margin-top:14px"></div>
+  <div class="tbl-caption">近期单ETF净流入排行（按最新一日 / 近60日合计）
+    <button class="btn" id="btnTopTbl">数据表</button></div>
+  <div class="tbl-scroll" style="max-height:460px"><table id="tblTop"></table></div>
+</section>
+
+<footer id="foot"></footer>
+</div>
+
+<script src="data/meta.js"></script>
+<script src="data/index.js"></script>
+<script src="data/basket.js"></script>
+<script src="data/market.js"></script>
+<script src="data/minute.js"></script>
+<script>
+'use strict';
+/* ================= 基础 ================= */
+var D = window.ETF_DATA || {};
+function $(id){return document.getElementById(id)}
+function cssVar(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()}
+function fm(x,d){ if(x===null||x===undefined||isNaN(x))return '—'; d=(d===undefined)?1:d; return (+x).toLocaleString('zh-CN',{minimumFractionDigits:d,maximumFractionDigits:d}) }
+function fd(s){ return s? s.slice(4,6)+'-'+s.slice(6,8) : '' }          // 20261103 -> 11-03
+function fdy(s){ return s? s.slice(0,4)+'-'+s.slice(4,6)+'-'+s.slice(6,8) : '' }
+function pctClass(v){ return v===null||v===undefined||isNaN(v)?'':(v>0?'num-up':(v<0?'num-down':'')) }
+function pctStr(v){ return (v===null||v===undefined||isNaN(v))?'—':(v>0?'+':'')+fm(v,2)+'%' }
+function esc(s){ var d=document.createElement('i'); d.textContent=String(s==null?'':s); return d.innerHTML }
+function todayStr(){ var n=new Date(); return ''+n.getFullYear()+('0'+(n.getMonth()+1)).slice(-2)+('0'+n.getDate()).slice(-2) }
+function mixHex(a,b,t){ // 颜色插值 (t=0 -> a)
+  function p(h){h=h.replace('#','');return [parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16)]}
+  var A=p(a),B=p(b);return '#'+A.map(function(v,i){return ('0'+Math.round(v+(B[i]-v)*t).toString(16)).slice(-2)}).join('')
+}
+function lum(h){ function p(x){h=x.replace('#','');return [parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16)] }
+  var c=p(h); return (0.2126*c[0]+0.7152*c[1]+0.0722*c[2])/255 }
+function diverge(v,max){ // v/max ∈[-1,1] -> 蓝..中点..红 (带alpha)
+  var neg=cssVar('--s1'), pos=cssVar('--crit'), mid=cssVar('--mid-neutral');
+  var t=Math.max(-1,Math.min(1,v/(max||1)));
+  var a=Math.min(0.88, Math.abs(t)*0.8+0.08);
+  var col = t>=0? mixHex(mid,pos,Math.pow(t,0.7)) : mixHex(mid,neg,Math.pow(-t,0.7));
+  return {col:col, alpha:a, css:col}  // 直接用实色(从中点渐进), 深浅即幅度
+}
+
+/* ================= 主题 ================= */
+var charts={};
+function TH(){return{
+  t1:cssVar('--text-1'),t2:cssVar('--text-2'),mut:cssVar('--muted'),grid:cssVar('--grid'),
+  base:cssVar('--baseline'),surf:cssVar('--surface-1'),
+  s1:cssVar('--s1'),s2:cssVar('--s2'),s3:cssVar('--s3'),s4:cssVar('--s4'),s5:cssVar('--s5'),
+  s6:cssVar('--s6'),s7:cssVar('--s7'),s8:cssVar('--s8'),
+  crit:cssVar('--crit'),warn:cssVar('--warn'),up:cssVar('--up'),down:cssVar('--down'),
+  gray:cssVar('--muted')
+}}
+(function(){
+  try{ var t=localStorage.getItem('etf-theme'); if(t) document.documentElement.setAttribute('data-theme',t) }catch(e){}
+  $('btnTheme').onclick=function(){
+    var cur=document.documentElement.getAttribute('data-theme')||
+      (window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
+    var nx=cur==='dark'?'light':'dark';
+    document.documentElement.setAttribute('data-theme',nx);
+    try{localStorage.setItem('etf-theme',nx)}catch(e){}
+    rebuildAll();
+  };
+})();
+function mkChart(id){
+  if(charts[id])return charts[id];
+  if($(id).querySelector('.loading-note'))$(id).innerHTML='';
+  var c=echarts.init($(id)); charts[id]=c; return c;
+}
+function disposeAll(){ Object.keys(charts).forEach(function(k){ charts[k].dispose(); delete charts[k] }) }
+
+/* ================= 数据准备 ================= */
+var meta=D.meta||{}, basket=D.basket||{daily:[],etfs:[]}, idxRows=(D.index&&D.index.rows)||[], mkt=D.market||{dates:[],by_cat:{},top_dates:[],top_etfs:[]};
+var idxMap={}, supportSet={}, supportLv={}, guardSet={}, last5={};
+var BASKET_AMT20={avg:null}, BASKET_FLOW={}, BASKET_AMT={};
+function deriveGlobals(){
+  idxMap={}; idxRows.forEach(function(r){idxMap[r[0]]=r});
+  supportSet={}; supportLv={}; guardSet={};
+  (meta.stats&&meta.stats.support_days||[]).forEach(function(s){supportSet[s.date]=1;supportLv[s.date]=s.level;if(s.guard)guardSet[s.date]=1});
+  last5={}; basket.daily.slice(-5).forEach(function(r){last5[r[0]]=1});
+  BASKET_FLOW={}; BASKET_AMT={};
+  basket.daily.forEach(function(r){BASKET_AMT[r[0]]=r[1];BASKET_FLOW[r[0]]=r[2]});
+  var xs=basket.daily.filter(function(r){return r[0]<todayStr()&&r[1]!=null}).slice(-20).map(function(r){return r[1]});
+  BASKET_AMT20.avg = xs.length? xs.reduce(function(a,b){return a+b},0)/xs.length : null;
+}
+deriveGlobals();
+
+/* ================= 头部与信号总览 ================= */
+function renderHeader(){
+  var parts=[];
+  parts.push('数据截至 <b>'+(meta.stats&&meta.stats.last_day?fdy(meta.stats.last_day.date):'—')+'</b>');
+  parts.push('生成于 <b>'+esc(meta.updated_at||'—')+'</b>');
+  parts.push('托底阈值 <b>'+((meta.config&&meta.config.threshold)||100)+'亿</b>');
+  if(meta.config&&meta.config.exclude_windows&&meta.config.exclude_windows.length)
+    parts.push('已剔除扰动窗口 <b>'+meta.config.exclude_windows.map(function(w){return w[0]===w[1]?fdy(w[0]):fdy(w[0])+'~'+fdy(w[1])}).join('、')+'</b>');
+  $('metaLine').innerHTML=parts.join(' ｜ ');
+  var s=meta.stats||{};
+  var tiles=[];
+  var ld=s.last_day||{};
+  var isSup=ld.date&&supportSet[ld.date];
+  tiles.push('<div class="tile"><div class="lb">最新交易日净流入 ('+fd(ld.date)+')</div>'+
+    '<div class="v" style="color:'+(isSup?'var(--crit)':'var(--text-1)')+'">'+
+    (ld.flow==null?'<span style="font-size:15px;color:var(--muted)">待更新(T+1)</span>':fm(ld.flow,0)+'<small>亿</small>')+'</div>'+
+    '<div class="d">'+(ld.flow==null
+      ? '今日成交 '+fm(ld.amount,0)+'亿 · 上证 '+pctStr(ld.idx_pct)+'<br>'+
+        (meta.share_gap_note
+          ? '净流入待数据源恢复（截至'+fd(meta.share_through||'')+'）'
+          : '净流入明日8:35后可得（T+1）')
+      : (isSup?'<span class="badge red">'+(guardSet[ld.date]?'🛡 护盘特征':'托底日')+(supportLv[ld.date]>=2?' · 极强':(supportLv[ld.date]>=1?' · 强':''))+'</span> ':'')+
+        '当日上证 '+pctStr(ld.idx_pct)+' · 成交 '+fm(ld.amount,0)+'亿')+'</div></div>');
+  var n200=0,n300=0; (s.support_days||[]).forEach(function(x){if(x.level>=1)n200++;if(x.level>=2)n300++});
+  tiles.push('<div class="tile"><div class="lb">托底天数 (2023-10以来)</div><div class="v">'+fm(s.support_count,0)+'<small>天</small></div>'+
+    '<div class="d">🛡 护盘特征日 <b>'+(s.guard_count||0)+'</b> 天<br>≥200亿 <b>'+n200+'</b> 天 · ≥300亿 <b>'+n300+'</b> 天</div></div>');
+  tiles.push('<div class="tile"><div class="lb">近20个交易日净流入合计</div><div class="v">'+fm(s.recent20_flow,0)+'<small>亿</small></div>'+
+    '<div class="d">平均 '+fm(s.recent20_flow?(s.recent20_flow/20):null,1)+' 亿/日</div></div>');
+  var lastSup=(s.support_days||[]).slice(-1)[0];
+  tiles.push('<div class="tile"><div class="lb">最近托底日结构</div><div class="v">'+(lastSup?fd(lastSup.date):'—')+'</div>'+
+    '<div class="d">'+(lastSup?('净流入 '+fm(lastSup.flow,0)+'亿 · 大盘(300+50)占比 '+(lastSup.big_pct==null?'—':Math.round(lastSup.big_pct*100)+'%')):'—')+'</div></div>');
+  var eff=(s.effectiveness&&s.effectiveness.all&&s.effectiveness.all.r5)||null;
+  tiles.push('<div class="tile"><div class="lb">托底后5日上证表现</div><div class="v" style="color:'+(eff&&eff.mean>0?'var(--up)':'var(--down)')+'">'+(eff?(eff.mean>0?'+':'')+fm(eff.mean,2)+'%':'—')+'</div>'+
+    '<div class="d">胜率 '+(eff?fm(eff.win,0)+'% ('+eff.n+'次)':'—')+' · 20日见板块③表</div></div>');
+  tiles.push('<div class="tile"><div class="lb">放量倍数 (vs 近20日全天均值×时间进度)</div><div class="v" id="tileSurge">—</div><div class="d" id="tileSurgeD">盘中更新</div></div>');
+  $('tiles').innerHTML=tiles.join('');
+  $('supportHint').textContent='托底日 = 20只篮子单日净流入 > '+((meta.config&&meta.config.threshold)||100)+'亿（申赎口径）'+
+    ' · 🛡 护盘特征日 = 托底日且当日上证跌>0.3%且大盘(300+50)占比≥50%（国家队典型行为：越跌越买大盘宽基）'+
+    (meta.events&&meta.events.length?(' · 已自动剔除 '+meta.events.length+' 条数据异常(份额折算/新ETF建仓期)'):'');
+}
+
+/* ================= JSONP · 东方财富 ================= */
+var __seq=0;
+function jsonp(url){
+  return new Promise(function(res,rej){
+    var cb='__emcb'+(__seq++);
+    url+=(url.indexOf('?')>=0?'&':'?')+'cb='+cb;
+    var s=document.createElement('script');
+    var timer=setTimeout(function(){clean();rej(new Error('timeout'))},20000);
+    function clean(){ try{delete window[cb]}catch(e){window[cb]=undefined} if(s.parentNode)s.parentNode.removeChild(s); clearTimeout(timer) }
+    window[cb]=function(d){ clean(); res(d) };
+    s.onerror=function(){ clean(); rej(new Error('network')) };
+    s.src=url;
+    document.head.appendChild(s);
+  });
+}
+function emTrends(secid,nd){ return 'https://push2his.eastmoney.com/api/qt/stock/trends2/get?secid='+secid+'&fields1=f1,f2,f3,f7,f8&fields2=f51,f52,f53,f54,f55,f56,f57,f58&iscr=0&ndays='+(nd||1) }
+function emQuote(secids){ return 'https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2&fields=f2,f3,f4,f6,f12,f14&secids='+secids.join(',') }
+function parseMin(rows){ // -> {times[],cumAmt[],closes[]}
+  var times=[],amt=[],cl=[];
+  rows.forEach(function(r){ var p=(typeof r==='string')?r.split(','):r;
+    times.push(p[0].slice(-5)); cl.push(+p[2]); amt.push(+p[6]); });
+  var mono=true; for(var i=1;i<amt.length;i++){ if(amt[i]<amt[i-1]-1e-6){mono=false;break} }
+  if(!mono){ var c=0; amt=amt.map(function(v){return c+=v}) }
+  return {times:times,cum:amt,closes:cl};
+}
+
+/* ================= 板块1 · 盘中 ================= */
+var intraday={date:null,timer:null,cache:{},benchCache:{},providerDays:null,req:0,loading:false,lastTodayTry:0};
+var REPLAY_NDAYS=5;
+var MIN_TIMES=(function(){
+  var out=['09:30'];
+  [[571,690],[781,900]].forEach(function(ab){
+    for(var m=ab[0];m<=ab[1];m++)out.push(('0'+Math.floor(m/60)).slice(-2)+':'+('0'+m%60).slice(-2));
+  });
+  return out;
+})();
+function tradeMinutesNow(){ var n=new Date(),t=n.getHours()*60+n.getMinutes();
+  var am=Math.max(0,Math.min(120,t-570)), pm=t>=780?Math.max(0,Math.min(120,t-780)):0; return am+pm }
+function replayDays(){
+  if(intraday.providerDays&&intraday.providerDays.length)return intraday.providerDays;
+  var t=todayStr(); return idxRows.map(function(r){return r[0]}).filter(function(d){return d<=t}).slice(-REPLAY_NDAYS);
+}
+function filterTrendRows(rows,date){ var pre=fdy(date); return rows.filter(function(r){return String(r).slice(0,10)===pre}) }
+function fillDayOptions(){
+  var sel=$('selDay'), today=todayStr();
+  var rp=replayDays();
+  var seen={},list=[];
+  idxRows.map(function(r){return r[0]}).filter(function(d){return d<today}).slice(-40).forEach(function(d){seen[d]=1;list.push(d)});
+  Object.keys(supportSet).forEach(function(d){ if(!seen[d]&&d<today){seen[d]=1;list.push(d)} });
+  list.sort().reverse();
+  var html='<option value="'+today+'">今日 · 实时</option>';
+  list.forEach(function(d){
+    var sup=supportSet[d]?' 🔴':'', rp2=rp.indexOf(d)>=0?' · 可回放':'';
+    html+='<option value="'+d+'">'+fdy(d)+rp2+sup+'</option>';
+  });
+  sel.innerHTML=html;
+  sel.value=intraday.date||today;
+  sel.onchange=function(){ loadIntraday(sel.value) };
+}
+function clearChart(id,msg){
+  if(charts[id]){charts[id].dispose();delete charts[id]}
+  $(id).innerHTML='<div class="loading-note" style="padding-top:120px">'+esc(msg)+'</div>';
+}
+function showMinuteMessage(date,msg){
+  clearChart('chEtf',msg); clearChart('chIdx',msg);
+  $('intradayStat').textContent=fdy(date)+' · '+msg;
+}
+function showNoMin(date){
+  renderDayTable(null);
+  showMinuteMessage(date,'东财分钟数据仅保留最近'+REPLAY_NDAYS+'个交易日；'+fdy(date)+' 仅提供当日表格（见下方）');
+}
+function prevCloseOf(d){ for(var i=idxRows.length-1;i>=0;i--){ if(idxRows[i][0]<d) return idxRows[i][1] } return null }
+function loadIntraday(date){
+  var req=++intraday.req;
+  intraday.date=date;
+  if($('selDay').value!==date)$('selDay').value=date;
+  var today=todayStr(), isToday=(date===today);
+  if(!isToday && replayDays().indexOf(date)<0){ intraday.loading=false; showNoMin(date); return }
+  var cached=intraday.cache[date];
+  if(cached){ intraday.loading=false; renderIntraday(cached); return }
+  intraday.loading=true;
+  if(isToday)intraday.lastTodayTry=Date.now();
+  $('intradayStat').textContent='加载 '+fdy(date)+' 分时…';
+  var jobs=(meta.basket||[]).map(function(b){
+    return jsonp(emTrends(b.secid,isToday?1:REPLAY_NDAYS)).then(function(j){
+      var rows=(j&&j.data&&j.data.trends)||[];
+      rows=filterTrendRows(rows,date);
+      return {b:b,min:parseMin(rows)};
+    }).catch(function(){ return {b:b,min:null} });
+  });
+  // 指数始终取5日：实际返回日期是回放窗口的准绳，避免盘中本地/东财窗口错位。
+  var idxJob=jsonp(emTrends('1.000001',REPLAY_NDAYS)).then(function(j){
+    var all=(j&&j.data&&j.data.trends)||[], seen={};
+    all.forEach(function(r){seen[String(r).slice(0,10).replace(/-/g,'')]=1});
+    var days=Object.keys(seen).sort().slice(-REPLAY_NDAYS);
+    if(req===intraday.req&&days.length){
+      intraday.providerDays=days;
+      fillDayOptions();
+    }
+    var rows=filterTrendRows(all,date);
+    return {data:{trends:rows,preClose:(isToday&&j&&j.data)?j.data.preClose:null}};
+  }).catch(function(){return null});
+  Promise.all(jobs.concat([idxJob])).then(function(rs){
+    if(req!==intraday.req||date!==intraday.date)return;
+    var idxRes=rs.pop();
+    var per=rs.filter(function(x){return x.min&&x.min.times.length});
+    if(!per.length){
+      intraday.loading=false; renderDayTable(null);
+      var msg=(!isToday&&replayDays().indexOf(date)<0)?'该日已超出东财最近'+REPLAY_NDAYS+'个交易日窗口':'无分时数据（非交易日或接口不可达）';
+      showMinuteMessage(date,msg); return;
+    }
+    var lastIdx=-1;
+    per.forEach(function(x){x.min.times.forEach(function(t){var i=MIN_TIMES.indexOf(t);if(i>lastIdx)lastIdx=i})});
+    var cum=MIN_TIMES.map(function(_,i){return i<=lastIdx?0:null});
+    per.forEach(function(x){
+      var m={};
+      x.min.times.forEach(function(t,i){m[t]=x.min.cum[i]});
+      var last=0;
+      for(var i=0;i<=lastIdx;i++){
+        if(m[MIN_TIMES[i]]!==undefined)last=m[MIN_TIMES[i]];
+        cum[i]+=last;
+      }
+    });
+    var incr=cum.map(function(v,i){return v==null?null:(i===0?v:(cum[i-1]==null?null:v-cum[i-1]))});
+    var idxMin=(idxRes&&idxRes.data&&idxRes.data.trends&&idxRes.data.trends.length)?parseMin(idxRes.data.trends):null;
+    var idxC=MIN_TIMES.map(function(){return null});
+    if(idxMin)idxMin.times.forEach(function(t,i){var k=MIN_TIMES.indexOf(t);if(k>=0)idxC[k]=idxMin.closes[i]});
+    var missing=rs.filter(function(x){return !x.min||!x.min.times.length}).map(function(x){return x.b.code});
+    var out={date:date,times:MIN_TIMES,cum:cum.map(function(v){return v==null?null:v/1e8}),
+      incr:incr.map(function(v){return v==null?null:v/1e8}),idxC:idxC,
+      lastTime:lastIdx>=0?MIN_TIMES[lastIdx]:'—',lastCum:lastIdx>=0?cum[lastIdx]/1e8:0,
+      coverage:per.length,missing:missing,
+      pre:((idxRes&&idxRes.data&&idxRes.data.preClose)||prevCloseOf(date))};
+    var hasIdx=idxC.some(function(v){return v!=null});
+    if(per.length===(meta.basket||[]).length&&hasIdx)intraday.cache[date]=out;
+    intraday.loading=false;
+    renderIntraday(out);
+    if(isToday)refreshQuoteTable();
+  }).catch(function(e){
+    if(req!==intraday.req)return;
+    intraday.loading=false; renderDayTable(null);
+    showMinuteMessage(date,'分时加载失败：'+((e&&e.message)||'未知错误'));
+  });
+}
+function benchmarkFor(date,n){
+  var key=date+'_'+n;
+  if(intraday.benchCache[key])return intraday.benchCache[key];
+  var md=D.minute||{}, days=md.days||{};
+  var expected=(meta.basket||[]).map(function(b){return b.ts_code}).join(',');
+  var actual=(md.basket||[]).join(',');
+  var result={cum:null,n:0,total:n};
+  if(!expected||expected!==actual){intraday.benchCache[key]=result;return result}
+  var dates=idxRows.map(function(r){return r[0]}).filter(function(d){return d<date}).slice(-n);
+  var valid=dates.filter(function(d){return days[d]&&days[d].valid&&days[d].amount&&days[d].amount.length===MIN_TIMES.length});
+  if(!valid.length){intraday.benchCache[key]=result;return result}
+  var c=0;
+  result.cum=MIN_TIMES.map(function(_,i){
+    var v=valid.reduce(function(s,d){return s+days[d].amount[i]},0)/valid.length;
+    c+=v; return c;
+  });
+  result.n=valid.length;
+  intraday.benchCache[key]=result;
+  return result;
+}
+function minuteAxisLabels(index,value){
+  return ['09:30','10:00','10:30','11:00','11:30','13:30','14:00','14:30','15:00'].indexOf(value)>=0;
+}
+function renderIntraday(o){
+  var T=TH(),full=o.coverage===(meta.basket||[]).length;
+  var b5=full?benchmarkFor(o.date,5):{cum:null,n:0,total:5};
+  var b10=full?benchmarkFor(o.date,10):{cum:null,n:0,total:10};
+  var benchNote=full?(' · 基准 5日 '+b5.n+'/5 · 10日 '+b10.n+'/10'):' · 部分合计，暂停基准比较';
+  $('intradayStat').innerHTML='累计成交 <b>'+fm(o.lastCum,0)+'亿</b> · 截至'+esc(o.lastTime)+
+    ' · '+o.coverage+'/'+(meta.basket||[]).length+'只'+esc(benchNote)+(o.missing.length?' · 缺 '+esc(o.missing.join(',')):'');
+  var c=mkChart('chEtf');
+  var actualName='累计成交额',series=[
+    {name:actualName,type:'line',data:o.cum,showSymbol:false,connectNulls:false,z:3,
+     lineStyle:{width:2,color:T.s1},itemStyle:{color:T.s1},areaStyle:{color:T.s1,opacity:0.10}}
+  ];
+  function addBench(b,n,color,dash){
+    if(!b.cum)return;
+    series.push({name:n+'日累计基准('+b.n+'/'+n+')',type:'line',data:b.cum,showSymbol:false,z:2,
+      lineStyle:{width:1.5,color:color,type:dash},itemStyle:{color:color}});
+  }
+  addBench(b5,5,T.s2,'dashed'); addBench(b10,10,T.s3,'dotted');
+  series.push({name:'分钟增量',type:'bar',xAxisIndex:1,yAxisIndex:1,data:o.incr,barMaxWidth:6,itemStyle:{color:T.s1,borderRadius:[2,2,0,0]}});
+  c.setOption({
+    animation:false,
+    axisPointer:{link:[{xAxisIndex:'all'}]},
+    legend:{show:series.length>2,top:22,right:14,itemWidth:24,itemHeight:10,textStyle:{color:T.t2,fontSize:10},
+      data:series.filter(function(s){return s.type==='line'}).map(function(s){return s.name})},
+    tooltip:{trigger:'axis',backgroundColor:T.surf,borderColor:T.grid,textStyle:{color:T.t1,fontSize:12},
+      formatter:function(ps){
+        var i=ps[0].dataIndex,lines=[esc(o.times[i]),'累计 <b>'+fm(o.cum[i],1)+'亿</b>'];
+        if(b5.cum)lines.push('5日累计均值('+b5.n+'/5) '+fm(b5.cum[i],1)+'亿');
+        if(b10.cum)lines.push('10日累计均值('+b10.n+'/10) '+fm(b10.cum[i],1)+'亿');
+        lines.push('该分钟 '+fm(o.incr[i],2)+'亿');
+        return lines.join('<br>');
+      },
+      valueFormatter:null},
+    grid:[{left:54,right:14,top:52,height:228},{left:54,right:14,top:312,height:70}],
+    xAxis:[{type:'category',data:MIN_TIMES,axisLabel:{color:T.mut,fontSize:10,interval:minuteAxisLabels},axisLine:{lineStyle:{color:T.base}},axisTick:{show:false}},
+           {type:'category',gridIndex:1,data:MIN_TIMES,axisLabel:{show:false},axisLine:{lineStyle:{color:T.base}},axisTick:{show:false}}],
+    yAxis:[{scale:true,axisLabel:{color:T.mut,fontSize:10,formatter:function(v){return fm(v,0)}},splitLine:{lineStyle:{color:T.grid,width:1}}},
+           {gridIndex:1,axisLabel:{color:T.mut,fontSize:10,formatter:function(v){return fm(v,0)}},splitLine:{show:false}}],
+    series:series,
+    title:[{text:'20只ETF分钟成交额加总 · 累计(亿)',left:54,top:4,textStyle:{color:T.t2,fontSize:12,fontWeight:600}},
+           {text:'每分钟增量',left:54,top:292,textStyle:{color:T.mut,fontSize:10,fontWeight:400}}]
+  },{notMerge:true});
+  var hasIdx=o.idxC&&o.idxC.some(function(v){return v!=null});
+  if(!hasIdx){
+    clearChart('chIdx','上证指数分时暂不可用');
+  }else{
+    var c2=mkChart('chIdx');
+    c2.setOption({
+      animation:false,
+      tooltip:{trigger:'axis',backgroundColor:T.surf,borderColor:T.grid,textStyle:{color:T.t1,fontSize:12},
+        formatter:function(ps){var i=ps[0].dataIndex;var v=o.idxC[i];return esc(o.times[i])+'<br>上证 <b>'+fm(v,2)+'</b>'+(o.pre&&v!=null?'<br>较昨收 '+(v>=o.pre?'+':'')+fm((v/o.pre-1)*100,3)+'%':'')}},
+      grid:{left:64,right:14,top:30,bottom:52},
+      xAxis:{type:'category',data:MIN_TIMES,axisLabel:{color:T.mut,fontSize:10,interval:minuteAxisLabels},axisLine:{lineStyle:{color:T.base}},axisTick:{show:false}},
+      yAxis:{scale:true,axisLabel:{color:T.mut,fontSize:10},splitLine:{lineStyle:{color:T.grid,width:1}}},
+      series:[{type:'line',data:o.idxC,showSymbol:false,connectNulls:false,lineStyle:{width:2,color:T.s1},itemStyle:{color:T.s1},
+        markLine:o.pre?{symbol:'none',silent:true,lineStyle:{color:T.mut,type:'dashed',width:1},
+          label:{formatter:'昨收 '+fm(o.pre,2),color:T.mut,fontSize:10,position:'insideEndTop'},
+          data:[{yAxis:o.pre}]}:undefined}],
+      title:{text:'上证指数分时',left:64,top:4,textStyle:{color:T.t2,fontSize:12,fontWeight:600}}
+    },{notMerge:true});
+  }
+  if(o.date===todayStr())updateSurge(o);
+  else renderDayTable(null);
+}
+function updateSurge(o){
+  var el=$('tileSurge'),elD=$('tileSurgeD'),bd=$('surgeBadge');
+  var prog=tradeMinutesNow()/240;
+  var avg=BASKET_AMT20.avg;
+  var nowCum=o.lastCum||0;
+  var yAmt=null;
+  for(var i=idxRows.length-1;i>=0;i--){ var dd=idxRows[i][0];
+    if(dd<o.date&&BASKET_AMT[dd]!=null){ yAmt=BASKET_AMT[dd]; break } }
+  if(o.coverage<(meta.basket||[]).length){
+    el.textContent='—'; elD.textContent='分钟数据仅 '+o.coverage+'/'+(meta.basket||[]).length+' 只';
+    bd.className='badge gray'; bd.textContent='放量 —（数据不完整）'; return;
+  }
+  if(!avg||prog<=0.02){ el.textContent='—'; elD.textContent='盘中更新';
+    bd.className='badge gray'; bd.textContent='放量 —（盘中更新）'; return }
+  var ratio=nowCum/(avg*prog);
+  el.innerHTML='<span style="color:'+(ratio>=2?'var(--crit)':(ratio>=1.5?'#a06b00':(ratio<1?'var(--text-2)':'var(--text-1)')))+'">'+fm(ratio,2)+'×</span>';
+  elD.textContent='今日'+fm(nowCum,0)+'亿 · 20日均'+fm(avg,0)+'亿'+(yAmt!=null?' · 昨日'+fm(yAmt,0)+'亿':'');
+  bd.className='badge '+(ratio>=2?'red':(ratio>=1.5?'yellow':'gray'));
+  bd.textContent=ratio>=2?'🔴 显著放量(疑似国家队进场)'
+    :(ratio>=1.5?'🟡 放量 '+fm(ratio,2)+'×'
+    :(ratio>=1?'放量 '+fm(ratio,2)+'×':'缩量 '+fm(ratio,2)+'×'));
+}
+function refreshQuoteTable(){
+  var secs=(meta.basket||[]).map(function(b){return b.secid});
+  jsonp(emQuote(secs)).then(function(j){
+    var list=(j&&j.data&&j.data.diff)||[];
+    var rows=list.map(function(q){
+      return {code:q.f12,name:q.f14,pct:q.f3,amt:(q.f6||0)/1e8,px:q.f2};
+    });
+    rows.sort(function(a,b){return b.amt-a.amt});
+    renderDayTable(rows,'实时');
+  }).catch(function(){ renderDayTable(null) });
+}
+function renderDayTable(rows,tag){
+  var T=[],maxAmt=0,i;
+  if(rows){ rows.forEach(function(r){maxAmt=Math.max(maxAmt,r.amt)}) }
+  T.push('<thead><tr><th>代码</th><th>名称</th><th>涨跌幅</th><th>成交额(亿)</th><th>占20只比</th></tr></thead><tbody>');
+  if(!rows){ // 历史日期: 从basket.js取
+    var d=intraday.date, arr=[];
+    (basket.etfs||[]).forEach(function(e){
+      var r=(e.rows||[]).filter(function(x){return x[0]===d})[0];
+      if(r) arr.push({code:e.code,name:e.name,pct:r[2],amt:r[3]});
+    });
+    arr.sort(function(a,b){return b.amt-a.amt}); rows=arr; tag=fdy(d);
+    rows.forEach(function(r){maxAmt=Math.max(maxAmt,r.amt)});
+  }
+  rows.forEach(function(r,i){
+    var w=maxAmt?Math.round(r.amt/maxAmt*100):0;
+    T.push('<tr><td>'+esc(r.code)+'</td><td>'+esc(r.name)+'</td>'+
+      '<td class="'+pctClass(r.pct)+'">'+pctStr(r.pct)+'</td>'+
+      '<td class="bar-bg" style="position:relative"><i style="width:'+w+'%"></i>'+fm(r.amt,1)+'</td>'+
+      '<td style="color:var(--muted)">'+w+'%</td></tr>');
+  });
+  T.push('</tbody>');
+  $('tblDay').innerHTML=T.join('');
+}
+
+/* ================= 板块2 · 托底信号 ================= */
+function rangeDates(){ var n=+$('selRange').value; return basket.daily.slice(-Math.min(n,basket.daily.length)) }
+function stateColor(d,T){ if(supportSet[d])return T.crit; if(last5[d])return T.s4; return T.s1 }
+function idxCloseSeries(dates){ return dates.map(function(d){return idxMap[d]?idxMap[d][1]:null}) }
+function renderFlow(){
+  var T=TH(), rows=rangeDates(), dates=rows.map(function(r){return r[0]});
+  var mx=0; rows.forEach(function(r){ if(r[2]!=null&&r[2]>mx)mx=r[2] });
+  var c=mkChart('chFlow');
+  c.setOption({
+    animation:false,
+    axisPointer:{link:[{xAxisIndex:'all'}]},
+    dataZoom:[{type:'inside',xAxisIndex:[0,1]},{type:'slider',xAxisIndex:[0,1],bottom:2,height:18,borderColor:T.grid,
+      fillerColor:'rgba(42,120,214,.08)',handleStyle:{color:T.base},textStyle:{color:T.mut,fontSize:10}}],
+    tooltip:{trigger:'axis',backgroundColor:T.surf,borderColor:T.grid,textStyle:{color:T.t1,fontSize:12},
+      formatter:function(ps){
+        var d=ps[0].axisValue,i=dates.indexOf(d);
+        if(ps[0].data&&ps[0].data.__pending)
+          return '<b>'+fdy(d)+'</b><br><span style="color:'+T.mut+'">净流入待更新（份额T+1，明日8:35后可得）</span><br>'+
+            '成交额 '+fm(BASKET_AMT[d],0)+'亿<br>上证 '+pctStr(idxMap[d]?idxMap[d][2]:null);
+        var h='<b>'+fdy(d)+'</b>'+(supportSet[d]?' <span style="color:'+T.crit+'">● 托底日</span>':'')+'<br>'+
+          '净流入 <b>'+fm(BASKET_FLOW[d],1)+'</b>亿<br>成交额 '+fm(BASKET_AMT[d],0)+'亿<br>上证 '+pctStr(idxMap[d]?idxMap[d][2]:null);
+        return h}},
+    grid:[{left:56,right:16,top:34,height:250},{left:56,right:16,top:322,height:66}],
+    xAxis:[{type:'category',data:dates,axisLabel:{color:T.mut,fontSize:10},axisLine:{lineStyle:{color:T.base}},axisTick:{show:false}},
+           {type:'category',gridIndex:1,data:dates,axisLabel:{show:false},axisLine:{lineStyle:{color:T.base}},axisTick:{show:false}}],
+    yAxis:[{axisLabel:{color:T.mut,fontSize:10,formatter:function(v){return fm(v,0)}},splitLine:{lineStyle:{color:T.grid,width:1}}},
+           {gridIndex:1,scale:true,axisLabel:{color:T.mut,fontSize:10},splitLine:{show:false}}],
+    series:[
+      {type:'bar',data:rows.map(function(r){
+          if(r[2]==null&&r[1]!=null)
+            return {value:+(mx*0.012).toFixed(1),itemStyle:{color:'rgba(137,135,129,0.30)'},__pending:true};
+          return {value:r[2],itemStyle:{color:stateColor(r[0],T),borderRadius:[2,2,0,0]}}}),
+        barMaxWidth:12,
+        markLine:{symbol:'none',silent:true,lineStyle:{color:T.mut,type:'dashed',width:1},
+          label:{formatter:'托底线 '+((meta.config&&meta.config.threshold)||100)+'亿',color:T.mut,fontSize:10,position:'insideEndTop'},
+          data:[{yAxis:(meta.config&&meta.config.threshold)||100}]}},
+      {type:'line',xAxisIndex:1,yAxisIndex:1,data:idxCloseSeries(dates),showSymbol:false,
+        lineStyle:{width:1.5,color:T.t2},itemStyle:{color:T.t2}}
+    ],
+    title:[{text:'篮子日净流入(亿) · 红=托底日 黄=近5日 · 下方面板为上证收盘',left:56,top:6,textStyle:{color:T.t2,fontSize:12,fontWeight:600}},
+           {text:'上证收盘',left:56,top:302,textStyle:{color:T.mut,fontSize:10,fontWeight:400}}]
+  });
+  var c2=mkChart('chTurn');
+  c2.setOption({
+    animation:false,
+    dataZoom:[{type:'inside'},{type:'slider',bottom:2,height:18,borderColor:T.grid,fillerColor:'rgba(42,120,214,.08)',
+      handleStyle:{color:T.base},textStyle:{color:T.mut,fontSize:10}}],
+    tooltip:{trigger:'axis',backgroundColor:T.surf,borderColor:T.grid,textStyle:{color:T.t1,fontSize:12}},
+    grid:{left:56,right:16,top:30,bottom:52},
+    xAxis:{type:'category',data:dates,axisLabel:{color:T.mut,fontSize:10},axisLine:{lineStyle:{color:T.base}},axisTick:{show:false}},
+    yAxis:{axisLabel:{color:T.mut,fontSize:10,formatter:function(v){return fm(v,0)}},splitLine:{lineStyle:{color:T.grid,width:1}}},
+    series:[{type:'bar',barMaxWidth:12,data:rows.map(function(r){return {value:r[1],itemStyle:{color:stateColor(r[0],T),borderRadius:[2,2,0,0]}}})}],
+    title:{text:'篮子日成交额(亿)',left:56,top:6,textStyle:{color:T.t2,fontSize:12,fontWeight:600}}
+  });
+  try{ echarts.connect([c,c2]) }catch(e){}
+}
+function renderCalendar(){
+  var T=TH();
+  var last=basket.daily.length?basket.daily[basket.daily.length-1][0]:todayStr();
+  var end=fdy(last);
+  var months=+($('selCal')&&$('selCal').value||12);
+  var start;
+  if(months>0){
+    var d=new Date(+last.slice(0,4),+last.slice(4,6)-1-0,1);
+    d.setMonth(d.getMonth()-months);
+    start=''+d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-01';
+  }else start='2023-09-01';
+  // 自适应格子大小: 按容器宽与周数计算, 并按区间设上限
+  var w=$('chCal').clientWidth||1100;
+  var days=(new Date(end)-new Date(start))/864e5;
+  var weeks=Math.max(10,Math.ceil(days/7)+3);
+  var cap=months===0?15:(months<=6?34:(months<=12?22:16));
+  var s=Math.max(11,Math.min(cap,Math.floor((w-110)/weeks)));
+  CAL_S=s;
+  var data=basket.daily.filter(function(r){return r[2]!==null&&r[0]>=start.replace(/-/g,'')}).map(function(r){
+    var it={name:fdy(r[0]).replace(/-/g,'/'),value:[fdy(r[0]).replace(/-/g,'/'),r[2]]};
+    if(guardSet[r[0]]) it.itemStyle={borderColor:T.crit,borderWidth:Math.max(2,Math.round(0.2*CAL_S))};
+    else if(supportSet[r[0]]) it.itemStyle={borderColor:T.crit,borderWidth:Math.max(1.2,Math.round(0.12*CAL_S))};
+    return it;
+  });
+  var vals=data.map(function(x){return Math.abs(x.value[1])}).sort(function(a,b){return a-b});
+  var vmax=vals[Math.floor(vals.length*0.97)]||100;
+  var years=new Date(end).getFullYear()-new Date(start).getFullYear()+1;
+  $('chCal').style.height=(years*(s*7+44)+86)+'px';
+  var c=mkChart('chCal');
+  c.setOption({
+    animation:false,
+    tooltip:{backgroundColor:T.surf,borderColor:T.grid,textStyle:{color:T.t1,fontSize:12},
+      formatter:function(p){ return p.value? '<b>'+p.value[0]+'</b><br>净流入 <b>'+(p.value[1]>0?'+':'')+fm(p.value[1],1)+'</b>亿'+(guardSet[p.value[0].replace(/-/g,'')]?'<br><span style="color:'+T.crit+'">🛡 护盘特征日</span>':(supportSet[p.value[0].replace(/-/g,'')]?'<br><span style="color:'+T.crit+'">● 托底日</span>':'')) :'' }},
+    visualMap:{min:-vmax,max:vmax,calculable:false,orient:'horizontal',left:'center',top:0,itemWidth:12,itemHeight:Math.max(70,s*4),
+      textStyle:{color:T.mut,fontSize:10},
+      inRange:{color:[T.s1,T.midNeutralCss||cssVar('--mid-neutral'),T.crit]}},
+    calendar:{top:64,left:60,right:24,cellSize:[s,s],splitLine:{lineStyle:{color:T.grid,width:1}},
+      itemStyle:{color:'transparent',borderColor:T.grid,borderWidth:1},
+      yearLabel:{color:T.mut,fontSize:11,margin:26},monthLabel:{color:T.mut,fontSize:10},dayLabel:{show:false},
+      range:[start,end]},
+    series:[{type:'heatmap',coordinateSystem:'calendar',data:data}]
+  },true);
+  c.off('click');
+  c.on('click',function(p){
+    if(!p.value)return;
+    var d=p.value[0].replace(/\//g,'');
+    if(idxMap[d]||d===todayStr()){
+      loadIntraday(d);
+      $('selDay').scrollIntoView({behavior:'smooth',block:'center'});
+    }
+  });
+  c.resize();
+}
+var CAL_S=18;
+function renderSupportTables(){
+  var s=(meta.stats&&meta.stats.support_days||[]).slice().reverse();
+  var T=[];
+  T.push('<thead><tr><th>日期</th><th>级别</th><th>特征</th><th>净流入(亿)</th><th>成交额(亿)</th><th>当日上证</th><th>大盘占比</th><th>后5日上证</th></tr></thead><tbody>');
+  s.forEach(function(x){
+    var i=-1; for(var k=0;k<idxRows.length;k++){ if(idxRows[k][0]===x.date){i=k;break} }
+    var r5=null; if(i>=0&&i+5<idxRows.length&&idxRows[i][1]&&idxRows[i+5][1]) r5=(idxRows[i+5][1]/idxRows[i][1]-1)*100;
+    T.push('<tr style="cursor:pointer" data-d="'+x.date+'"><td>'+fdy(x.date)+'</td>'+
+      '<td>'+(x.level>=2?'<span class="badge red">≥300亿</span>':(x.level>=1?'<span class="badge red">≥200亿</span>':'<span class="badge gray">≥100亿</span>'))+'</td>'+
+      '<td>'+(x.guard?'<span class="badge red">🛡 护盘</span>':'<span style="color:var(--muted)">—</span>')+'</td>'+
+      '<td class="num-up" style="font-weight:650">'+fm(x.flow,0)+'</td><td>'+fm(x.amount,0)+'</td>'+
+      '<td class="'+pctClass(x.idx_pct)+'">'+pctStr(x.idx_pct)+'</td>'+
+      '<td>'+(x.big_pct==null?'—':Math.round(x.big_pct*100)+'%')+'</td>'+
+      '<td class="'+pctClass(r5)+'">'+pctStr(r5)+'</td></tr>');
+  });
+  T.push('</tbody>');
+  $('tblSup').innerHTML=T.join('');
+  Array.prototype.forEach.call($('tblSup').querySelectorAll('tr[data-d]'),function(tr){
+    tr.onclick=function(){ $('selDay').value=tr.getAttribute('data-d'); loadIntraday(tr.getAttribute('data-d'));
+      $('selDay').scrollIntoView({behavior:'smooth',block:'center'}) };
+  });
+  var eff=(meta.stats&&meta.stats.effectiveness)||{};
+  var E=[];
+  E.push('<thead><tr><th>样本</th><th>次数</th><th>后1日均值</th><th>后1日胜率</th><th>后5日均值</th><th>后5日胜率</th><th>后20日均值</th><th>后20日胜率</th></tr></thead><tbody>');
+  [['全部托底日',eff.all],['强托底日(≥200亿)',eff.strong]].forEach(function(p){
+    var e=p[1]||{};
+    function cell(k){ var x=e[k]; return x?('<td class="'+pctClass(x.mean)+'">'+(x.mean>0?'+':'')+fm(x.mean,2)+'%</td><td>'+fm(x.win,0)+'%</td>'):'<td>—</td><td>—</td>' }
+    E.push('<tr><td>'+p[0]+'</td><td>'+(e.r1?e.r1.n:(e.r5?e.r5.n:(e.r20?e.r20.n:'—')))+'</td>'+cell('r1')+cell('r5')+cell('r20')+'</tr>');
+  });
+  E.push('</tbody>');
+  $('tblEff').innerHTML=E.join('');
+}
+
+/* ================= 板块3 · 日度全景 ================= */
+var CAT_MERGE={'创业板50':'创业板指','双创50':'科创50','国证2000':'中证2000'};
+var CAT_ORDER=['沪深300','中证A500','上证50','中证500','中证1000','中证2000','创业板指','科创50','其他宽基'];
+function catColor(cat,T){ var i=CAT_ORDER.indexOf(cat); var slots=[T.s1,T.s2,T.s3,T.s4,T.s5,T.s6,T.s7,T.s8];
+  return i<0||i>7? T.gray : slots[i] }
+function mergedCat(raw){ var cats={},order={}; CAT_ORDER.forEach(function(c,i){order[c]=i});
+  Object.keys(raw||{}).forEach(function(c0){
+    var c=CAT_MERGE[c0]||c0; cats[c]=cats[c]||{};
+    raw[c0].forEach(function(v,i){ cats[c][i]=(cats[c][i]||0)+(v||0) });
+  });
+  return cats;
+}
+function renderMatrix(){
+  var mc=mergedCat(mkt.by_cat), all=(mkt.dates||[]), dates=all.slice(-20), off=all.length-dates.length;
+  var max=0.0001;
+  Object.keys(mc).forEach(function(c){ dates.forEach(function(d,i){ max=Math.max(max,Math.abs(mc[c][off+i]||0)) }) });
+  var T=[];
+  T.push('<thead><tr><th>类别</th>');
+  dates.forEach(function(d){ T.push('<th>'+fd(d)+'</th>') });
+  T.push('<th>合计</th></tr></thead><tbody>');
+  CAT_ORDER.forEach(function(cat){
+    T.push('<tr><td style="font-weight:600"><span class="chip" style="background:'+catColor(cat,TH())+'"></span>'+cat+'</td>');
+    var sum=0;
+    dates.forEach(function(d){
+      var gi=(mkt.dates||[]).indexOf(d), v=gi>=0?(mc[cat][gi]||0):0; sum+=v;
+      var dv=diverge(v,max);
+      var dark=lum(dv.css)<0.55, sup=supportSet[d];
+      T.push('<td title="'+cat+' '+fdy(d)+' 净流入 '+fm(v,1)+'亿" style="background:'+dv.css+';color:'+(Math.abs(v)/max>0.55?(dark?'#fff':'#0b0b0b'):'var(--text-2)')+';'+(sup?'box-shadow:inset 0 0 0 2px '+TH().crit+';':'')+'">'+(Math.abs(v)<0.05&&Math.abs(v)/max<0.05?'·':fm(v,0))+'</td>');
+    });
+    T.push('<td class="'+pctClass(sum)+'" style="font-weight:650">'+fm(sum,0)+'</td></tr>');
+  });
+  T.push('<tr style="font-weight:650"><td>全宽基合计</td>');
+  var tot=0; dates.forEach(function(d){ var gi=(mkt.dates||[]).indexOf(d),s=0;
+    CAT_ORDER.forEach(function(cat){s+=mc[cat][gi]||0}); tot+=s;
+    var dv=diverge(s,max);
+    T.push('<td style="background:'+dv.css+';color:'+(Math.abs(s)/max>0.55?(lum(dv.css)<0.55?'#fff':'#0b0b0b'):'var(--text-2)')+'">'+fm(s,0)+'</td>') });
+  T.push('<td class="'+pctClass(tot)+'">'+fm(tot,0)+'</td></tr></tbody>');
+  $('tblMatrix').innerHTML=T.join('');
+}
+function renderMarket(){
+  var T=TH(), mc=mergedCat(mkt.by_cat);
+  var n=+$('selRange').value;
+  var dates=(mkt.dates||[]).slice(-Math.min(n,(mkt.dates||[]).length));
+  var off=(mkt.dates||[]).length-dates.length;
+  var c=mkChart('chMarket');
+  var series=CAT_ORDER.map(function(cat){
+    return {name:cat,type:'bar',stack:'m',barMaxWidth:14,
+      itemStyle:{color:catColor(cat,T)},
+      emphasis:{itemStyle:{opacity:0.85}},
+      data:dates.map(function(d){var gi=(mkt.dates||[]).indexOf(d);return +( (mc[cat][gi]||0).toFixed(1) )})};
+  });
+  c.setOption({
+    animation:false,
+    dataZoom:[{type:'inside',xAxisIndex:[0,1]},{type:'slider',xAxisIndex:[0,1],bottom:2,height:18,borderColor:T.grid,
+      fillerColor:'rgba(42,120,214,.08)',handleStyle:{color:T.base},textStyle:{color:T.mut,fontSize:10}}],
+    tooltip:{trigger:'axis',backgroundColor:T.surf,borderColor:T.grid,textStyle:{color:T.t1,fontSize:12},
+      formatter:function(ps){ var h='<b>'+fdy(ps[0].axisValue)+'</b><br>',tot=0;
+        ps.forEach(function(p){ if(p.value){tot+=p.value; h+='<span class="chip" style="background:'+p.color+'"></span>'+esc(p.seriesName)+'　<b>'+fm(p.value,0)+'</b>亿<br>'} });
+        h+='<b>合计 '+fm(tot,0)+'亿</b>'; return h }},
+    legend:{top:2,left:56,textStyle:{color:T.t2,fontSize:10.5},itemWidth:12,itemHeight:9,
+      data:CAT_ORDER.map(function(cat){return {name:cat,icon:'roundRect',itemStyle:{color:catColor(cat,T)}}})},
+    grid:[{left:56,right:16,top:56,height:250},{left:56,right:16,top:340,height:56}],
+    xAxis:[{type:'category',data:dates,axisLabel:{color:T.mut,fontSize:10},axisLine:{lineStyle:{color:T.base}},axisTick:{show:false}},
+           {type:'category',gridIndex:1,data:dates,axisLabel:{show:false},axisLine:{lineStyle:{color:T.base}},axisTick:{show:false}}],
+    yAxis:[{axisLabel:{color:T.mut,fontSize:10,formatter:function(v){return fm(v,0)}},splitLine:{lineStyle:{color:T.grid,width:1}}},
+           {gridIndex:1,scale:true,axisLabel:{color:T.mut,fontSize:10},splitLine:{show:false}}],
+    series:series.concat([{type:'line',xAxisIndex:1,yAxisIndex:1,data:idxCloseSeries(dates),showSymbol:false,
+      lineStyle:{width:1.5,color:T.t2},itemStyle:{color:T.t2}}]),
+    title:{text:'全市场宽基ETF日净流入按跟踪指数堆叠(亿) · 下方面板为上证收盘',left:56,top:26,textStyle:{color:T.t2,fontSize:12,fontWeight:600}}
+  });
+}
+var topSort='last';
+function renderTop(){
+  var ets=(mkt.top_etfs||[]).slice(), td=(mkt.top_dates||[]);
+  var lastD=td[td.length-1];
+  function sumLast(e,n){ var xs=e.flows.slice(-n).filter(function(v){return v!=null}); return xs.reduce(function(a,b){return a+b},0) }
+  ets.sort(function(a,b){ return topSort==='last'? (b.flows[b.flows.length-1]||0)-(a.flows[a.flows.length-1]||0) : sumLast(b,60)-sumLast(a,60) });
+  var T=[];
+  T.push('<thead><tr><th>#</th><th>代码</th><th>名称</th><th>类别</th><th>最新一日('+fd(lastD)+')</th><th>近5日</th><th>近20日</th><th>近60日</th><th>最新规模(亿)</th></tr></thead><tbody>');
+  ets.slice(0,25).forEach(function(e,i){
+    var last=e.flows[e.flows.length-1];
+    T.push('<tr><td>'+(i+1)+'</td><td>'+esc(e.code)+'</td><td>'+esc(e.name)+'</td><td>'+esc(e.cat)+'</td>'+
+      '<td class="'+pctClass(last)+'" style="font-weight:650">'+fm(last,1)+'</td>'+
+      '<td class="'+pctClass(sumLast(e,5))+'">'+fm(sumLast(e,5),0)+'</td>'+
+      '<td class="'+pctClass(sumLast(e,20))+'">'+fm(sumLast(e,20),0)+'</td>'+
+      '<td class="'+pctClass(sumLast(e,60))+'">'+fm(sumLast(e,60),0)+'</td>'+
+      '<td>'+fm(e.size,0)+'</td></tr>');
+  });
+  T.push('</tbody>');
+  $('tblTop').innerHTML=T.join('');
+}
+
+/* ================= CSV 导出 ================= */
+function csv(){
+  function dl(name,txt){ var b=new Blob(['﻿'+txt],{type:'text/csv'}); var a=document.createElement('a');
+    a.href=URL.createObjectURL(b); a.download=name; a.click() }
+  var L=[];
+  L.push('篮子日度,日期,成交额亿,净流入亿,托底日');
+  basket.daily.forEach(function(r){ L.push([fdy(r[0]),r[1],r[2],supportSet[r[0]]?1:0].join(',')) });
+  dl('basket_daily.csv',L.join('\n'));
+  var M=['全市场宽基分类日净流入,日期,'+CAT_ORDER.join(',')];
+  (mkt.dates||[]).forEach(function(d,i){ var mc=mergedCat(mkt.by_cat);
+    M.push([fdy(d)].concat(CAT_ORDER.map(function(c){return +(mc[c][i]||0).toFixed(1)})).join(',')) });
+  dl('market_by_cat.csv',M.join('\n'));
+}
+
+/* ================= 表格开合 ================= */
+function toggleTbl(btnId,wrapId){ $(btnId).onclick=function(){ var w=$(wrapId),hidden=w.style.display==='none';
+  w.style.display=hidden?'':'none'; this.textContent=hidden?'收起':'数据表';
+  if(hidden&&charts[wrapId])charts[wrapId].resize() } }
+
+/* ================= 页面自同步（东财） =================
+   打开页面时自动检查数据时效: 行情/指数用东财日K补齐缺失交易日;
+   净流入用"份额快照"(push2 f84, 与tushare口径一致)逐日累积到localStorage——
+   每天打开就每天有; 隔多天则有缺口, 双击 打开看板.command 可完整补齐。 */
+var PAGE_SYNC={running:false,added:0,flows:0,gaps:0};
+function lsLoad(){ try{return JSON.parse(localStorage.getItem('etf-page-sync')||'{}')}catch(e){return {}} }
+function lsSave(v){ try{localStorage.setItem('etf-page-sync',JSON.stringify(v))}catch(e){} }
+function emKlineD(secid,n){ return 'https://push2his.eastmoney.com/api/qt/stock/kline/get?secid='+secid+'&klt=101&fqt=0&lmt='+n+'&end=20500101&fields1=f1,f2,f3&fields2=f51,f53,f57,f59' }
+function emGet84(secid){ return 'https://push2.eastmoney.com/api/qt/stock/get?secid='+secid+'&fields=f57,f84' }
+function d2s(x){ return String(x).replace(/-/g,'') }
+function syncBanner(msg,kind){
+  var el=$('syncBanner'); if(!el)return;
+  if(!msg){el.innerHTML='';return}
+  var st={warn:'background:rgba(250,178,25,.14);border:1px solid rgba(250,178,25,.4);color:#a06b00',
+          ok:'background:rgba(12,163,12,.10);border:1px solid rgba(12,163,12,.3);color:#0a6b0a',
+          info:'background:rgba(42,120,214,.08);border:1px solid rgba(42,120,214,.25);color:#1c5cab'}[kind||'info'];
+  el.innerHTML='<div style="'+st+';border-radius:10px;padding:9px 14px;margin:0 0 14px;font-size:13px">'+msg+'</div>';
+}
+function computeSignals(){
+  var thr=(meta.config&&meta.config.threshold)||100;
+  var excl=(meta.config&&meta.config.exclude_windows||[]);
+  var im={}; idxRows.forEach(function(r){im[r[0]]=r});   // 本地索引: 不依赖 deriveGlobals 的重建时序
+  var agg={};
+  basket.etfs.forEach(function(e){
+    (e.rows||[]).forEach(function(r){
+      var fl=r[7]; if(fl==null||r[8])return;
+      var a=agg[r[0]]=agg[r[0]]||{flow:0,big:0};
+      a.flow+=fl;
+      if(e.cat==='沪深300'||e.cat==='上证50')a.big+=fl;
+    });
+  });
+  var sd=[];
+  basket.daily.forEach(function(r){
+    var d=r[0], a=agg[d]; if(!a||d<'20231001'||a.flow<=thr)return;
+    for(var i=0;i<excl.length;i++) if(excl[i][0]<=d&&d<=excl[i][1]) return;
+    var ip=im[d]?im[d][2]:null, bp=a.flow>0?a.big/a.flow:null;
+    sd.push({date:d,flow:+a.flow.toFixed(1),amount:r[1],idx_pct:ip,big_pct:bp==null?null:+bp.toFixed(3),
+      level:a.flow>=300?2:(a.flow>=200?1:0),
+      guard:!!(ip!=null&&ip<=-0.3&&bp!=null&&bp>=0.5)});
+  });
+  meta.stats=meta.stats||{};
+  meta.stats.support_days=sd; meta.stats.support_count=sd.length;
+  meta.stats.guard_count=sd.filter(function(x){return x.guard}).length;
+  var l=basket.daily[basket.daily.length-1];
+  if(l) meta.stats.last_day={date:l[0],flow:l[2],amount:l[1],idx_pct:im[l[0]]?im[l[0]][2]:null};
+  var r20=basket.daily.slice(-20).map(function(x){return x[2]}).filter(function(v){return v!=null});
+  meta.stats.recent20_flow=r20.length?+(r20.reduce(function(a,b){return a+b},0)).toFixed(1):null;
+}
+function pageSync(auto){
+  if(PAGE_SYNC.running)return; PAGE_SYNC.running=true; PAGE_SYNC.added=0; PAGE_SYNC.flows=0;
+  syncBanner('🔄 正在检查数据更新（东方财富）…','info');
+  var T0=todayStr(), n=new Date(), afterClose=(n.getHours()*60+n.getMinutes())>=906;
+  var fileFlowLast=''; basket.daily.forEach(function(r){ if(r[2]!=null)fileFlowLast=r[0] });
+  var idxK=null, snap={};
+  jsonp(emKlineD('1.000001',30)).then(function(j){
+    idxK=((j&&j.data&&j.data.klines)||[]).map(function(s){var p=s.split(',');
+      return {d:d2s(p[0]),close:+p[1],amt:+p[2],pct:+p[3]}});
+    if(!idxK.length)throw new Error('kline empty');
+    return Promise.all((meta.basket||[]).map(function(b){
+      var sec=('1.'===b.secid.slice(0,2))?b.secid:(b.ts_code.endsWith('.SH')?'1.':'0.')+b.code;
+      return jsonp(emGet84(b.secid||sec)).then(function(j2){
+        var v=j2&&j2.data&&j2.data.f84;
+        if(v&&v>1e8)snap[b.code]=+(v/1e8).toFixed(4);   // 亿份
+      }).catch(function(){});
+    }));
+  }).then(function(){
+    var dates=idxK.map(function(x){return x.d});
+    var lastCompleted=(dates[dates.length-1]===T0&&!afterClose)?(dates[dates.length-2]||''):dates[dates.length-1];
+    var snapDate=dates[dates.length-1]===T0?(dates[dates.length-2]||''):dates[dates.length-1];
+    var fileLast=idxRows.length?idxRows[idxRows.length-1][0]:'';
+    var missing=dates.filter(function(d){return d>fileLast&&d<=lastCompleted});
+    var step2=Promise.resolve(null);
+    if(missing.length){
+      missing.forEach(function(d){
+        var k=null; for(var i=0;i<idxK.length;i++)if(idxK[i].d===d){k=idxK[i];break}
+        if(k)idxRows.push([d,k.close,k.pct,+(k.amt/1e8).toFixed(0)]);
+      });
+      step2=Promise.all(basket.etfs.map(function(e){
+        var secid=(e.ts_code.indexOf('.SH')>0?'1.':'0.')+e.code;
+        return jsonp(emKlineD(secid,30)).then(function(j){
+          var km={}; ((j&&j.data&&j.data.klines)||[]).forEach(function(s){var p=s.split(',');
+            km[d2s(p[0])]={close:+p[1],amt:+p[2],pct:+p[3]}});
+          missing.forEach(function(d){var k=km[d]; if(!k)return;
+            var has=false; (e.rows||[]).forEach(function(r){if(r[0]===d)has=true});
+            if(!has)e.rows.push([d,k.close,k.pct,+(k.amt/1e8).toFixed(2),null,null,null,null,0]);
+          });
+        }).catch(function(){});
+      })).then(function(){
+        missing.forEach(function(d){
+          var has=false; basket.daily.forEach(function(r){if(r[0]===d)has=true});
+          if(has)return;
+          var amt=0,fl=0,f=false;
+          basket.etfs.forEach(function(e){(e.rows||[]).forEach(function(r){if(r[0]===d){
+            amt+=r[3]||0; if(r[7]!=null){fl+=r[7];f=true}}})});
+          basket.daily.push([d,+amt.toFixed(2),f?+fl.toFixed(2):null]);
+        });
+        basket.daily.sort(function(a,b){return a[0]<b[0]?-1:1});
+        PAGE_SYNC.added=missing.length;
+      });
+    }
+    return step2.then(function(){return {snapDate:snapDate,snap:snap,lastCompleted:lastCompleted,fileFlowLast:fileFlowLast,todayBar:(dates[dates.length-1]===T0?T0:'')}});
+  }).then(function(ctx){
+    var store=lsLoad(); store.shareSnap=store.shareSnap||{};
+    // 快照滚动检测: f84在东财隔夜批处理前仍显示前一交易日的值。若20只ETF相对上一份额来源
+    // 几乎全部零变动(≥18只|Δ|<0.01%), 判定快照未滚动 → 不摄入, 并清除历史坏快照。
+    function prevSharesOf(d){   // d 前一个"日期最新"的份额来源: 文件行或更早快照 (亿份)
+      var out={};
+      basket.etfs.forEach(function(e){
+        var best=null,bd='';
+        (e.rows||[]).forEach(function(r){ if(r[4]!=null&&r[0]<d&&r[0]>bd){bd=r[0];best=r[4]} });
+        Object.keys(store.shareSnap).forEach(function(k){
+          if(k<d&&k>bd){ var v=store.shareSnap[k][e.code]; if(v!=null){bd=k;best=v} } });
+        out[e.code]=best;
+      });
+      return out;
+    }
+    function staleCount(d,per){
+      var prev=prevSharesOf(d),zero=0,n=0;
+      Object.keys(per).forEach(function(c){
+        var p=prev[c]; if(p==null)return;
+        n++;
+        var dl=Math.abs(per[c]-p);
+        if(dl<0.006||dl/p<0.0001)zero++;   // 0.006亿份≈文件2位小数的舍入幅度
+      });
+      return {zero:zero,n:n};
+    }
+    if(ctx.snapDate&&Object.keys(ctx.snap).length){
+      var sc=staleCount(ctx.snapDate,ctx.snap);
+      if(sc.n>=15&&sc.zero>=sc.n*0.9){
+        console.log('[sync] f84快照疑似未滚动('+sc.zero+'/'+sc.n+'只零变动), 跳过摄入');
+        ctx.snapDate=null;
+      }else{
+        var day=store.shareSnap[ctx.snapDate]||{};
+        Object.keys(ctx.snap).forEach(function(c){day[c]=ctx.snap[c]});
+        store.shareSnap[ctx.snapDate]=day;
+      }
+    }
+    // 清除历史摄入的坏快照(全零变动)
+    Object.keys(store.shareSnap).sort().forEach(function(d){
+      var per=store.shareSnap[d];
+      var sc2=staleCount(d,per);
+      if(sc2.n>=15&&sc2.zero>=sc2.n*0.9){
+        console.log('[sync] 清除未滚动坏快照',d);
+        delete store.shareSnap[d];
+        if(store.estDates)delete store.estDates[d];
+      }
+    });
+    var ks=Object.keys(store.shareSnap).sort();
+    while(ks.length>140)delete store.shareSnap[ks.shift()];
+    // 用 文件份额+快照 的时间序列补算净流入(仅相邻交易日; 页面估算过的日期允许被新快照重算)
+    var tradePos={}; idxRows.forEach(function(r,i){tradePos[r[0]]=i});
+    var snapDates=Object.keys(store.shareSnap).sort();
+    store.estDates=store.estDates||{};
+    var flowFilled=0, estDaySet={};
+    basket.etfs.forEach(function(e){
+      var rm={}; (e.rows||[]).forEach(function(r){rm[r[0]]=r});
+      var pts=[];
+      (e.rows||[]).forEach(function(r){if(r[4]!=null)pts.push([r[0],r[4]])});
+      snapDates.forEach(function(d){var sh=store.shareSnap[d][e.code];
+        if(sh!=null&&(!rm[d]||rm[d][4]==null))pts.push([d,sh])});
+      pts.sort(function(a,b){return a[0]<b[0]?-1:1});
+      for(var i=1;i<pts.length;i++){
+        var d=pts[i][0], prev=pts[i-1][0], r=rm[d];
+        if(!r||r[8])continue;
+        if(d<=ctx.fileFlowLast&&r[7]!=null)continue;    // 文件官方口径优先, 不覆盖
+        if(r[7]!=null&&!store.estDates[d])continue;     // 非估算且已有值 → 跳过
+        var p0=tradePos[prev],p1=tradePos[d];
+        if(p0==null||p1==null||p1-p0!==1)continue;      // 中间隔了未知份额的日子→不算
+        var px=r[2]||0;
+        r[7]=+((pts[i][1]-pts[i-1][1])*px).toFixed(3);
+        store.estDates[d]=1; flowFilled++; estDaySet[d]=1;
+      }
+    });
+    lsSave(store);
+    var estDaysN=Object.keys(estDaySet).length;
+    if(flowFilled)PAGE_SYNC.flows=Math.max(PAGE_SYNC.flows,0)+flowFilled;
+    // 重算受影响日期的篮子合计
+    basket.daily.forEach(function(dr){
+      var fl=0,f=false;
+      basket.etfs.forEach(function(e){(e.rows||[]).forEach(function(r){
+        if(r[0]===dr[0]&&r[7]!=null&&!r[8]){fl+=r[7];f=true}})});
+      if(f)dr[2]=+fl.toFixed(2);
+    });
+    computeSignals(); deriveGlobals();
+    var cur=$('selDay').value; fillDayOptions();
+    if(cur&&$('selDay').querySelector('option[value="'+cur+'"]'))$('selDay').value=cur;
+    rebuildAll();
+    // 缺口统计: (文件净流入末日, snapDate] 中仍无净流入的日子
+    var gaps=0, lastData='';
+    idxRows.forEach(function(r){
+      var d=r[0];
+      if(d>ctx.fileFlowLast&&d<ctx.snapDate&&(BASKET_FLOW[d]==null))gaps++;
+      if(BASKET_FLOW[d]!=null)lastData=d;
+    });
+    PAGE_SYNC.gaps=gaps;
+    var thru=lastData||'—';
+    var gapMsg='';
+    if(gaps>0){
+      gapMsg=meta.share_gap_note
+        ? '　⚠ '+esc(meta.share_gap_note)
+        : '　⚠ 另有 <b>'+gaps+'</b> 天净流入缺失：双击项目里的 <b>打开看板.command</b> 可完整补齐';
+    }
+    if(PAGE_SYNC.added||flowFilled){
+      var m='✅ 已自动同步至 <b>'+fdy(ctx.lastCompleted)+'</b>（行情'+(PAGE_SYNC.added||0)+'天';
+      if(flowFilled)m+='，净流入'+estDaysN+'天为页面快照估算';
+      m+='）';
+      if(ctx.todayBar)m+='　📅 今日('+fd(ctx.todayBar)+')净流入最快明日8:35后可得（T+1申赎确认），今日盘中实时数据见板块②';
+      m+=gapMsg;
+      syncBanner(m,gaps>0?'warn':'ok');
+    }else if(gaps>0){
+      syncBanner((meta.share_gap_note
+        ? '⚠ '+esc(meta.share_gap_note)
+        : '⚠ 净流入有 <b>'+gaps+'</b> 天缺失（期间未打开页面）。双击 <b>打开看板.command</b> 或终端运行 <code>python3 tools/fetch_data.py daily</code> 补齐')
+        +'<br>期间每个交易日打开本页面可自动累积快照估算；也可点右上 <b>⬇ 快照</b> 导出后运行 <code>python3 tools/fetch_data.py importsnap 文件路径</code> 回补','warn');
+    }else if(!auto){
+      syncBanner('✅ 数据已是最新（净流入截至 '+fdy(thru)+(ctx.todayBar?'；今日净流入明日8:35后可得(T+1)':'')+'）','ok');
+      setTimeout(function(){syncBanner('')},4000);
+    }else syncBanner('');
+  }).catch(function(e){
+    syncBanner('⚠ 自动同步失败（'+esc(e&&e.message||'网络')+'）。请终端运行 <code>python3 tools/fetch_data.py daily</code> 或双击 <b>打开看板.command</b>','warn');
+  }).then(function(){ PAGE_SYNC.running=false });
+}
+
+/* ================= 总装 ================= */
+function rebuildAll(){
+  disposeAll();
+  renderHeader(); renderFlow(); renderCalendar(); renderMarket(); renderMatrix(); renderTop(); renderSupportTables();
+  if(intraday.cache[intraday.date]) renderIntraday(intraday.cache[intraday.date]);
+}
+function boot(){
+  if(!D.meta||!D.basket||!D.index||!(D.basket.daily&&D.basket.daily.length)){
+    document.querySelector('.wrap').innerHTML='<div class="loading-note">数据文件尚未生成。请在终端运行:<br><br><code>python3 tools/fetch_data.py backfill</code></div>';
+    return;
+  }
+  renderHeader(); fillDayOptions();
+  $('selDay').value=todayStr();
+  loadIntraday(todayStr());
+  renderFlow(); renderCalendar(); renderMarket(); renderMatrix(); renderTop(); renderSupportTables();
+  $('selRange').onchange=function(){ renderFlow(); renderMarket() };
+  $('selCal').onchange=function(){ renderCalendar() };
+  $('btnTblDay').onclick=function(){ refreshQuoteTable() };
+  toggleTbl('btnCalTbl','chCal');
+  toggleTbl('btnSupTbl','supWrap');
+  toggleTbl('btnMatrixTbl','tblMatrix');
+  toggleTbl('btnTopTbl','tblTop');
+  $('btnCsv').onclick=csv;
+  $('btnSync').onclick=function(){ pageSync(false) };
+  $('btnSnap').onclick=function(){
+    var s=lsLoad();
+    if(!s.shareSnap||!Object.keys(s.shareSnap).length){ alert('暂无快照可导出'); return }
+    var b=new Blob([JSON.stringify({exported_at:new Date().toISOString(),shareSnap:s.shareSnap})],{type:'application/json'});
+    var a=document.createElement('a');
+    a.href=URL.createObjectURL(b); a.download='etf-snapshots-'+todayStr()+'.json'; a.click();
+  };
+  var chk=$('chkAuto');
+  function tick(){
+    var n=new Date(),mins=n.getHours()*60+n.getMinutes();
+    var session=mins>=565&&mins<=905; // 09:25–15:05
+    var providerHasToday=!intraday.providerDays||intraday.providerDays.indexOf(todayStr())>=0;
+    // 盘前窗口尚无今日时每5分钟探测；节假日也只低频探测，不做30秒空刷。
+    var calendarRetry=providerHasToday||Date.now()-intraday.lastTodayTry>=300000;
+    if(chk.checked&&!document.hidden&&!intraday.loading&&session&&calendarRetry&&intraday.date===todayStr()){
+      delete intraday.cache[todayStr()]; loadIntraday(todayStr());
+    }
+  }
+  intraday.timer=setInterval(tick,30000);
+  // 顶部排行切换按钮
+  var cap=document.querySelectorAll('.tbl-caption');
+  var btn=document.createElement('button'); btn.className='btn'; btn.textContent='切换: 最新一日/近60日';
+  btn.onclick=function(){ topSort=topSort==='last'?'sum':'last'; renderTop() };
+  cap[cap.length-1].appendChild(btn);
+  $('foot').innerHTML='口径: 净流入 = 当日份额变动 × 单位净值（申赎口径），剔除疑似份额折算跳变；托底日 = 20只篮子净流入 &gt; '+
+    ((meta.config&&meta.config.threshold)||100)+'亿，剔除公募费改扰动窗口。'+
+    '数据源: tushare（份额/净值/日行情/历史分钟）+ 东方财富（盘中分时，浏览器直连）。'+
+    '日度刷新: 终端运行 <code>python3 tools/fetch_data.py daily</code>。'+
+    '参考: 东财策略金科《重点ETF资金看板》，在其基础上增加了信号引擎/有效性统计/放量预警/日历热力图。';
+  window.addEventListener('resize',function(){ Object.keys(charts).forEach(function(k){charts[k].resize()}) });
+  pageSync(true);   // 打开即检查: 旧了自动补
+}
+if(window.echarts){ boot() } else { var iv=setInterval(function(){ if(window.echarts){clearInterval(iv);boot()} },300) }
+</script>
+</body>
+</html>
