@@ -323,18 +323,34 @@ function renderHeader(){
 
 /* ================= JSONP · 东方财富 ================= */
 var __seq=0;
-function jsonp(url){
+function jsonp(url,timeoutMs){
   return new Promise(function(res,rej){
     var cb='__emcb'+(__seq++);
     url+=(url.indexOf('?')>=0?'&':'?')+'cb='+cb;
     var s=document.createElement('script');
-    var timer=setTimeout(function(){clean();rej(new Error('timeout'))},20000);
+    var timer=setTimeout(function(){clean();rej(new Error('timeout'))},timeoutMs||20000);
     function clean(){ try{delete window[cb]}catch(e){window[cb]=undefined} if(s.parentNode)s.parentNode.removeChild(s); clearTimeout(timer) }
     window[cb]=function(d){ clean(); res(d) };
     s.onerror=function(){ clean(); rej(new Error('network')) };
     s.src=url;
     document.head.appendChild(s);
   });
+}
+function jsonpRetry(url,attempts){
+  return jsonp(url,10000).catch(function(err){
+    if(attempts<=1)throw err;
+    return new Promise(function(res){setTimeout(res,300+Math.floor(Math.random()*400))})
+      .then(function(){return jsonpRetry(url,attempts-1)});
+  });
+}
+function mapLimit(items,limit,worker){
+  var results=new Array(items.length),next=0;
+  function run(){
+    var i=next++;
+    if(i>=items.length)return Promise.resolve();
+    return Promise.resolve(worker(items[i],i)).then(function(value){results[i]=value}).then(run);
+  }
+  return Promise.all(Array.from({length:Math.min(limit,items.length)},run)).then(function(){return results});
 }
 function emTrends(secid,nd){ return 'https://push2his.eastmoney.com/api/qt/stock/trends2/get?secid='+secid+'&fields1=f1,f2,f3,f7,f8&fields2=f51,f52,f53,f54,f55,f56,f57,f58&iscr=0&ndays='+(nd||1) }
 function emQuote(secids){ return 'https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2&fields=f2,f3,f4,f6,f12,f14&secids='+secids.join(',') }
@@ -405,11 +421,13 @@ function loadIntraday(date){
   if(isToday)intraday.lastTodayTry=Date.now();
   $('intradayStat').textContent='加载 '+fdy(date)+' 分时…';
   var jobs=(meta.basket||[]).map(function(b){
-    return jsonp(emTrends(b.secid,isToday?1:REPLAY_NDAYS)).then(function(j){
-      var rows=(j&&j.data&&j.data.trends)||[];
-      rows=filterTrendRows(rows,date);
-      return {b:b,min:parseMin(rows)};
-    }).catch(function(){ return {b:b,min:null} });
+    return function(){
+      return jsonpRetry(emTrends(b.secid,isToday?1:REPLAY_NDAYS),2).then(function(j){
+        var rows=(j&&j.data&&j.data.trends)||[];
+        rows=filterTrendRows(rows,date);
+        return {b:b,min:parseMin(rows)};
+      }).catch(function(){ return {b:b,min:null} });
+    };
   });
   // 指数始终取5日：实际返回日期是回放窗口的准绳，避免盘中本地/东财窗口错位。
   var idxJob=jsonp(emTrends('1.000001',REPLAY_NDAYS)).then(function(j){
@@ -423,7 +441,9 @@ function loadIntraday(date){
     var rows=filterTrendRows(all,date);
     return {data:{trends:rows,preClose:(isToday&&j&&j.data)?j.data.preClose:null}};
   }).catch(function(){return null});
-  Promise.all(jobs.concat([idxJob])).then(function(rs){
+  mapLimit(jobs,4,function(job){return job()}).then(function(rs){
+    return Promise.all(rs.concat([idxJob]));
+  }).then(function(rs){
     if(req!==intraday.req||date!==intraday.date)return;
     var idxRes=rs.pop();
     var per=rs.filter(function(x){return x.min&&x.min.times.length});
