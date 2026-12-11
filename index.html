@@ -444,7 +444,7 @@ function loadIntraday(date){
     };
   });
   // 指数始终取5日：实际返回日期是回放窗口的准绳，避免盘中本地/东财窗口错位。
-  var idxJob=jsonp(emTrends('1.000001',REPLAY_NDAYS)).then(function(j){
+  var idxJob=jsonpRetry(emTrends('1.000001',REPLAY_NDAYS),INTRADAY_ATTEMPTS).then(function(j){
     var all=(j&&j.data&&j.data.trends)||[], seen={};
     all.forEach(function(r){seen[String(r).slice(0,10).replace(/-/g,'')]=1});
     var days=Object.keys(seen).sort().slice(-REPLAY_NDAYS);
